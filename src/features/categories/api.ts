@@ -19,15 +19,17 @@ export const categoryKeys = {
 };
 
 async function fetchCategories(): Promise<Category[]> {
-  const res = await http.get<ApiResponse<{ result: Category[] }>>('/categories');
+  const res = await http.get<ApiResponse<{ result: Category[] }>>('/categories', {
+    params: { pageSize: 100 },
+  });
   return res.data.data.result ?? [];
 }
 
-/** Danh sách danh mục — ít đổi nên giữ tươi lâu. */
+/** Danh sách danh mục — đồng bộ với Admin (pageSize 100, làm mới sau 1 phút hoặc kéo refresh). */
 export function useCategories() {
   return useQuery({
     queryKey: categoryKeys.list(),
     queryFn: fetchCategories,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 60 * 1000,
   });
 }

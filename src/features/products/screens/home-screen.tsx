@@ -1,12 +1,14 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useScrollToTop } from 'expo-router';
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
 import { ScreenStatusBar } from '@/components/ui/screen-status-bar';
 import { Text } from '@/components/ui/text';
 import { Palette } from '@/components/ui/theme';
-import { useInfiniteProducts } from '@/features/products/api';
+import { categoryKeys } from '@/features/categories/api';
+import { productKeys, useInfiniteProducts } from '@/features/products/api';
 import { ProductCard } from '@/features/products/components/product-card';
 import { ProductGridSkeleton } from '@/features/products/components/product-grid-skeleton';
 import { HomeHeader } from '@/features/products/components/home-header';
@@ -15,6 +17,7 @@ import { FollowingRail } from '@/features/products/components/following-rail';
 import { TrustStrip } from '@/features/products/components/trust-strip';
 import { QuickLinks } from '@/features/products/components/quick-links';
 import { CategoryChips } from '@/features/categories/components/category-chips';
+import { publicSettingsKeys } from '@/features/settings/api';
 import { apiErrorMessage } from '@/lib/api/error-message';
 
 /**
@@ -28,6 +31,7 @@ export default function HomeScreen() {
   // chuẩn của react-navigation bắt được.
   const listRef = useRef<FlatList>(null);
   useScrollToTop(listRef);
+  const qc = useQueryClient();
 
   const {
     data,
@@ -40,6 +44,13 @@ export default function HomeScreen() {
     hasNextPage,
     isFetchingNextPage,
   } = useInfiniteProducts(10);
+
+  const handleRefresh = useCallback(() => {
+    void refetch();
+    void qc.invalidateQueries({ queryKey: categoryKeys.all });
+    void qc.invalidateQueries({ queryKey: productKeys.lists() });
+    void qc.invalidateQueries({ queryKey: publicSettingsKeys.all });
+  }, [qc, refetch]);
 
   const items = data?.pages.flatMap((p) => p.result) ?? [];
 
@@ -86,7 +97,7 @@ export default function HomeScreen() {
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
         refreshing={isRefetching}
-        onRefresh={refetch}
+        onRefresh={handleRefresh}
         onEndReachedThreshold={0.5}
         onEndReached={() => {
           if (hasNextPage && !isFetchingNextPage) fetchNextPage();

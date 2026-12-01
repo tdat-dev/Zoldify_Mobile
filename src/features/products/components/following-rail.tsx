@@ -6,7 +6,7 @@ import { Text } from '@/components/ui/text';
 import { Font, Palette } from '@/components/ui/theme';
 import { useAuthStore } from '@/features/auth/store';
 import { useFollowing } from '@/features/follows/api';
-import { productKeys } from '@/features/products/api';
+import { isProductAvailable, productKeys } from '@/features/products/api';
 import { ProductCard } from '@/features/products/components/product-card';
 import http from '@/lib/api/client';
 import type { ApiResponse, Paginated, Product } from '@/api';
@@ -34,7 +34,7 @@ export function FollowingRail() {
         const res = await http.get<ApiResponse<Paginated<Product>>>('/products', {
           params: { current: 1, pageSize: PER_SHOP, seller_id: sid },
         });
-        return res.data.data.result;
+        return (res.data.data.result ?? []).filter(isProductAvailable);
       },
       staleTime: 60_000,
     })),

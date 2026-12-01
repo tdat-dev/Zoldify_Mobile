@@ -25,6 +25,11 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { useAuthStore } from '@/features/auth/store';
 import { usePushNotifications } from '@/features/notifications/push';
+import {
+  isMaintenanceEnabled,
+  publicSettingsKeys,
+  usePublicSettings,
+} from '@/features/settings/api';
 import { useWishlistStore } from '@/features/wishlist/store';
 import { setOnSessionExpired } from '@/lib/api/client';
 import { queryClient } from '@/lib/api/query-client';
@@ -66,6 +71,9 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 function RootNavigator({ appReady }: { appReady: boolean }) {
   const status = useAuthStore((s) => s.status);
   const hydrated = status !== 'hydrating' && appReady;
+  const { data: publicSettings, refetch: refetchSettings, isFetching: checkingSettings } =
+    usePublicSettings();
+  const maintenance = isMaintenanceEnabled(publicSettings);
 
   return (
     <>
@@ -77,12 +85,35 @@ function RootNavigator({ appReady }: { appReady: boolean }) {
           chữ bằng font hệ thống, font Be Vietnam Pro nạp xong rộng hơn nhưng
           khung không đo lại nên chữ bị cắt, VD "Mọi giá" thành "Mọi …" (D-10).
           Native splash vẫn che màn trong lúc chờ. */}
-      {appReady && (
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(app)" />
-          <Stack.Screen name="(auth)" />
-        </Stack>
-      )}
+      {appReady &&
+        (maintenance ? (
+          <View className="flex-1 items-center justify-center gap-3 bg-white px-6">
+            <Text className="text-center text-xl font-bold text-slate-900">
+              {publicSettings?.site_name?.trim() || 'Zoldify'} đang bảo trì
+            </Text>
+            <Text className="text-center text-sm leading-5 text-slate-600">
+              Hệ thống đang được nâng cấp. Bạn vui lòng quay lại sau ít phút nhé.
+            </Text>
+            {publicSettings?.contact_email?.trim() ? (
+              <Text className="text-center text-xs text-slate-500">
+                Liên hệ: {publicSettings.contact_email.trim()}
+              </Text>
+            ) : null}
+            <Pressable
+              onPress={() => refetchSettings()}
+              disabled={checkingSettings}
+              className="mt-2 rounded-lg bg-brand px-5 py-3">
+              <Text className="font-semibold text-white">
+                {checkingSettings ? 'Đang kiểm tra...' : 'Thử lại'}
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(app)" />
+            <Stack.Screen name="(auth)" />
+          </Stack>
+        ))}
 
       {/*
         Chỉ dựng overlay khi ĐÃ hydrate xong. Trong lúc đọc token, native
@@ -167,7 +198,10 @@ export default function RootLayout() {
     // Mở lại từ nền mà không có sự kiện mạng nào (sự kiện native có thể bị
     // lỡ khi app tắt màn) vẫn kiểm tra lại phiên.
     const appState = AppState.addEventListener('change', (next) => {
-      if (next === 'active') recheckSession();
+      if (next === 'active') {
+        recheckSession();
+        void queryClient.invalidateQueries({ queryKey: publicSettingsKeys.all });
+      }
     });
 
     return () => {

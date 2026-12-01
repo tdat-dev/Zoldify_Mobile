@@ -2,14 +2,16 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { RemoteImage } from '@/components/ui/remote-image';
 import { Text } from '@/components/ui/text';
 import { Font, Palette, Radius } from '@/components/ui/theme';
 import { useCategories } from '@/features/categories/api';
 
 /**
- * Dải chip danh mục cuộn ngang — mỗi chip có icon dẫn đầu (map theo tên) để
- * dễ quét mắt, không còn là pill chữ trơn. Giữ phẳng 4px + hairline. Danh mục
- * động từ BE (đồ cũ lẫn mới) nên map theo TỪ KHOÁ, thiếu thì icon mặc định.
+ * Dải danh mục cuộn ngang đồng bộ trực tiếp từ Admin (`GET /categories`):
+ * ưu tiên hiển thị ảnh Admin tải lên (`category.image`) trên nền trắng giống
+ * `CategoryTiles` của web; danh mục chưa có ảnh hoặc ảnh lỗi mới lùi về icon
+ * Ionicons đoán theo từ khoá.
  */
 function iconFor(name: string): keyof typeof Ionicons.glyphMap {
   const n = name.toLowerCase();
@@ -33,51 +35,97 @@ export function CategoryChips() {
   if (!data || data.length === 0) return null;
 
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.row}
-      style={styles.wrap}>
-      {data.map((c) => (
-        <Pressable
-          key={c.id}
-          style={styles.chip}
-          onPress={() =>
-            router.push({ pathname: '/category/[id]', params: { id: c.id, name: c.name } })
-          }>
-          <View style={styles.iconWrap}>
-            <Ionicons name={iconFor(c.name)} size={14} color={Palette.brand} />
-          </View>
-          <Text style={styles.chipText} numberOfLines={1}>
-            {c.name}
-          </Text>
-        </Pressable>
-      ))}
-    </ScrollView>
+    <View style={styles.card}>
+      <Text variant="label" style={styles.title}>
+        DANH MỤC
+      </Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.row}>
+        {data.map((c) => {
+          const customImage = typeof c.image === 'string' ? c.image.trim() : '';
+          const fallbackIcon = (
+            <View style={styles.iconWrap}>
+              <Ionicons name={iconFor(c.name)} size={20} color={Palette.brand} />
+            </View>
+          );
+          return (
+            <Pressable
+              key={c.id}
+              style={styles.tile}
+              accessibilityRole="button"
+              accessibilityLabel={c.name}
+              onPress={() =>
+                router.push({ pathname: '/category/[id]', params: { id: c.id, name: c.name } })
+              }>
+              <View style={styles.thumb}>
+                {customImage ? (
+                  <RemoteImage
+                    path={customImage}
+                    style={styles.img}
+                    contentFit="contain"
+                    transition={120}
+                    fallback={fallbackIcon}
+                  />
+                ) : (
+                  fallbackIcon
+                )}
+              </View>
+              <Text style={styles.tileText} numberOfLines={2}>
+                {c.name}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginBottom: 14 },
-  row: { gap: 8, paddingHorizontal: 12 },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    height: 34,
-    paddingHorizontal: 12,
-    borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: Palette.lineStrong,
+  card: {
     backgroundColor: Palette.surfaceCard,
+    borderRadius: Radius.card,
+    paddingTop: 12,
+    paddingBottom: 14,
+    marginBottom: 14,
+  },
+  title: {
+    paddingHorizontal: 12,
+    marginBottom: 10,
+    color: Palette.inkMuted,
+    letterSpacing: 0.4,
+  },
+  row: { gap: 8, paddingHorizontal: 12 },
+  tile: {
+    width: 78,
+    alignItems: 'center',
+    gap: 6,
+  },
+  thumb: {
+    width: 52,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  img: {
+    width: 48,
+    height: 48,
   },
   iconWrap: {
-    width: 22,
-    height: 22,
-    borderRadius: Radius.control,
+    width: 44,
+    height: 44,
+    borderRadius: Radius.card,
     backgroundColor: Palette.brandTint,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipText: { fontFamily: Font.medium, fontSize: 13.5, color: Palette.ink },
+  tileText: {
+    textAlign: 'center',
+    fontFamily: Font.medium,
+    fontSize: 12,
+    lineHeight: 15,
+    color: Palette.ink,
+  },
 });
