@@ -22,7 +22,7 @@ import { ProductDetailSkeleton } from '@/features/products/components/product-de
 import { useStartConversation } from '@/features/chat/api';
 import { useProductReviews, useSellerStats } from '@/features/reviews/api';
 import { ReviewCard } from '@/features/reviews/components/review-card';
-import { useAddToCart, useBuyNow, useCartCount } from '@/features/cart/api';
+import { useAddToCart, useCartCount } from '@/features/cart/api';
 import { useAuthStore } from '@/features/auth/store';
 import { setPendingAuthAction } from '@/features/auth/pending-action';
 import { useRequireAuth } from '@/features/auth/use-require-auth';
@@ -46,10 +46,9 @@ export default function ProductDetailScreen() {
   const me = useAuthStore((s) => s.user);
   const startConv = useStartConversation();
   const addToCart = useAddToCart();
-  const buyNow = useBuyNow();
   const removeProduct = useDeleteProduct();
-  const [mode, setMode] = useState<null | 'add' | 'buy'>(null);
-  // Khoá chạm đúp: `mode` là state nên tới lần render sau nút mới khoá, chạm
+  const [adding, setAdding] = useState(false);
+  // Khoá chạm đúp: `adding` là state nên tới lần render sau nút mới khoá, chạm
   // nhanh hai lần trong khe đó là thêm vào giỏ hai lần. Ref đổi ngay lập tức.
   const busyRef = useRef(false);
   const [qty, setQty] = useState(1);
@@ -116,7 +115,7 @@ export default function ProductDetailScreen() {
     if (busyRef.current) return;
     busyRef.current = true;
     setErrMsg(null);
-    setMode('add');
+    setAdding(true);
     addToCart.mutate(
       { product_id: product!.id, quantity: qty },
       {
@@ -127,31 +126,7 @@ export default function ProductDetailScreen() {
         onError: cartError,
         onSettled: () => {
           busyRef.current = false;
-          setMode(null);
-        },
-      },
-    );
-  };
-
-  const onBuy = () => {
-    if (guest) {
-      setPendingAuthAction({ kind: 'buyNow', productId: product!.id, quantity: qty });
-      return requireAuth();
-    }
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setErrMsg(null);
-    setMode('buy');
-    // Mua ngay: đặt dòng giỏ về đúng số đang chọn rồi vào THẲNG thanh toán, chỉ
-    // món này (param `only`). Đặt xong backend tự xoá cart item.
-    buyNow.mutate(
-      { product_id: product!.id, quantity: qty },
-      {
-        onSuccess: (item) => router.push({ pathname: '/checkout', params: { only: item.id } }),
-        onError: cartError,
-        onSettled: () => {
-          busyRef.current = false;
-          setMode(null);
+          setAdding(false);
         },
       },
     );
@@ -209,6 +184,7 @@ export default function ProductDetailScreen() {
   // Món của chính mình: không mua/nhắn được (server cũng chặn), thay bằng quản lý
   // món (D-22, E2E 02/11).
   const isOwner = !!me && !!seller && me.id === seller.id;
+  const soldOut = (product.stock ?? 0) <= 0 || (!!product.status && product.status !== 'active');
 
   const onDelete = () => {
     Alert.alert('Xoá món này?', 'Món sẽ không còn hiện trên Zoldify nữa.', [
@@ -298,8 +274,13 @@ export default function ProductDetailScreen() {
           </View>
 
           {/* Số lượng — sàn bán CẢ đồ cũ (thường 1 món) lẫn mới (nhiều tồn kho).
-              stock>1: cho chọn số lượng; stock<=1: chỉ báo "còn 1". */}
-          {(product.stock ?? 1) > 1 ? (
+              stock>1: cho chọn số lượng; stock===1: báo "còn 1"; stock<=0/sold: báo "Hết hàng". */}
+          {soldOut ? (
+            <View style={styles.uniqueRow}>
+              <Feather name="alert-circle" size={13} color={Palette.dangerFg} />
+              <Text variant="caption" style={[styles.uniqueText, { color: Palette.dangerFg }]}>Sản phẩm đã hết hàng</Text>
+            </View>
+          ) : (product.stock ?? 1) > 1 ? (
             <View style={styles.qtyRow}>
               <Text variant="subheading">Số lượng</Text>
               <View style={styles.stepper}>
@@ -458,26 +439,19 @@ export default function ProductDetailScreen() {
               />
             </View>
           </>
+        ) : soldOut ? (
+          <View style={styles.footerBtn}>
+            <Button title="Sản phẩm đã hết hàng" disabled onPress={() => {}} />
+          </View>
         ) : (
-          <>
-            <View style={styles.footerBtn}>
-              <Button
-                title={added ? 'Đã thêm ✓' : 'Thêm vào giỏ'}
-                variant="secondary"
-                loading={mode === 'add'}
-                disabled={mode !== null}
-                onPress={onAdd}
-              />
-            </View>
-            <View style={styles.footerBtn}>
-              <Button
-                title="Mua ngay"
-                loading={mode === 'buy'}
-                disabled={mode !== null}
-                onPress={onBuy}
-              />
-            </View>
-          </>
+          <View style={styles.footerBtn}>
+            <Button
+              title={added ? 'Đã thêm ✓' : 'Thêm vào giỏ'}
+              loading={adding}
+              disabled={adding}
+              onPress={onAdd}
+            />
+          </View>
         )}
       </View>
     </View>

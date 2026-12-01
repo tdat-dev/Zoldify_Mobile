@@ -17,6 +17,13 @@ export interface ProductFilters {
   price_max?: number;
   condition?: string;
   sort?: string;
+  /** Chỉ bật khi người bán xem chính hàng của mình; luồng mua luôn ẩn món hết kho/đã bán. */
+  includeSold?: boolean;
+}
+
+export function isProductAvailable(p: Pick<Product, 'stock' | 'status'>): boolean {
+  if ((p.stock ?? 0) <= 0) return false;
+  return !p.status || p.status === 'active';
 }
 
 /**
@@ -37,10 +44,13 @@ export const productKeys = {
 };
 
 async function fetchProducts(page: number, limit: number, filters?: ProductFilters) {
+  const { includeSold, ...queryParams } = filters ?? {};
   const res = await http.get<ApiResponse<Paginated<Product>>>('/products', {
-    params: { current: page, pageSize: limit, ...filters },
+    params: { current: page, pageSize: limit, ...queryParams },
   });
-  return res.data.data;
+  const data = res.data.data;
+  if (includeSold || !data?.result) return data;
+  return { ...data, result: data.result.filter(isProductAvailable) };
 }
 
 async function fetchProduct(id: number) {

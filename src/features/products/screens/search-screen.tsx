@@ -129,8 +129,8 @@ export default function SearchScreen() {
         </View>
       ) : (
         <FlatList
-          data={results}
-          keyExtractor={(item) => String(item.id)}
+          data={results.length % 2 === 1 ? [...results, null] : results}
+          keyExtractor={(item, idx) => (item ? String(item.id) : `spacer-${idx}`)}
           numColumns={2}
           columnWrapperStyle={styles.column}
           contentContainerStyle={styles.list}
@@ -141,7 +141,7 @@ export default function SearchScreen() {
               {data?.meta?.total ?? results.length} kết quả
             </Text>
           }
-          renderItem={({ item }) => <ProductCard product={item} />}
+          renderItem={({ item }) => (item ? <ProductCard product={item} /> : <View style={styles.cellSpacer} />)}
         />
       )}
     </View>
@@ -194,5 +194,6 @@ const styles = StyleSheet.create({
   hint: { textAlign: 'center' },
   list: { padding: 12, gap: 18 },
   column: { gap: 12 },
+  cellSpacer: { flex: 1 },
   count: { marginBottom: 4 },
 });

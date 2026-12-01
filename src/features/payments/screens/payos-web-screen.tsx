@@ -10,8 +10,9 @@ import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { Palette, Radius } from '@/components/ui/theme';
 import { fetchPayosOrderStatus, orderKeys, useSyncPayosOrder, walletKeys } from '@/features/orders/api';
+import { isPayosReturnUrl } from '@/features/payments/payos-return';
 import { walletListKeys } from '@/features/wallet/api';
-import { APP_SCHEME } from '@/lib/config';
+import { APP_SCHEME, WEB_ORIGIN } from '@/lib/config';
 
 /** Hỏi lại trạng thái đơn khi đang đứng ở trang thanh toán (ms). */
 const STATUS_POLL_MS = 5000;
@@ -117,8 +118,8 @@ export default function PayosWebScreen() {
   const onShouldStartLoadWithRequest = (req: WebViewNavigation): boolean => {
     const next = req.url;
     if (!next) return true;
-    // PayOS trả về app sau khi thanh toán xong (returnUrl = zoldify://payment/return).
-    if (next.startsWith(`${APP_SCHEME}://`)) {
+    // PayOS trả về trang return/cancel của web hoặc deep link zoldify:// sau khi trả xong/huỷ.
+    if (isPayosReturnUrl(next, APP_SCHEME, WEB_ORIGIN)) {
       close();
       return false;
     }

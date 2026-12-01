@@ -43,6 +43,7 @@ export interface WalletBalance {
   pending_withdrawal: number;
 }
 export const walletKeys = {
+  all: ['wallet'] as const,
   balance: ['wallet', 'balance'] as const,
 };
 
@@ -153,7 +154,7 @@ export function usePayOrderWithWallet() {
     // và số dư ví cũng vậy.
     onSettled: () => {
       qc.invalidateQueries({ queryKey: orderKeys.all });
-      qc.invalidateQueries({ queryKey: walletKeys.balance });
+      qc.invalidateQueries({ queryKey: walletKeys.all });
     },
   });
 }
@@ -237,7 +238,7 @@ export function useSyncPayosOrder() {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: orderKeys.all });
-      qc.invalidateQueries({ queryKey: walletKeys.balance });
+      qc.invalidateQueries({ queryKey: walletKeys.all });
     },
   });
 }
@@ -273,7 +274,7 @@ export function useCancelOrder() {
     // Huỷ đơn đã trả thì tiền về ví: làm mới số dư luôn.
     onSettled: () => {
       qc.invalidateQueries({ queryKey: orderKeys.all });
-      qc.invalidateQueries({ queryKey: walletKeys.balance });
+      qc.invalidateQueries({ queryKey: walletKeys.all });
     },
   });
 }
@@ -325,12 +326,28 @@ function useInvalidateSale() {
   };
 }
 
-/** Người bán xác nhận đơn. Server tạo vận đơn GHN ngay lúc này. */
+/** Người bán xác nhận đơn COD. Server tạo vận đơn GHN ngay lúc này. */
 export function useConfirmSale() {
   const done = useInvalidateSale();
   return useMutation({
     mutationFn: async (id: number) => {
       await http.patch<ApiResponse<Order>>(`/orders/${id}/status`, { status: 'confirmed' });
+      return id;
+    },
+    onSuccess: done,
+  });
+}
+
+/**
+ * Người bán chuyển đơn đã xác nhận sang "Đang chuẩn bị" (status: 'processing').
+ * Đơn trả trước (Ví Zoldify / PayOS) vào thẳng 'confirmed' khi thanh toán xong
+ * mà chưa tạo vận đơn GHN; bước này gọi backend tạo vận đơn GHN theo từng người bán.
+ */
+export function usePrepareSale() {
+  const done = useInvalidateSale();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      await http.patch<ApiResponse<Order>>(`/orders/${id}/status`, { status: 'processing' });
       return id;
     },
     onSuccess: done,

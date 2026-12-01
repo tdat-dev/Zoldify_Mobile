@@ -127,7 +127,9 @@ export default function OrderDetailScreen() {
   }
 
   const items = order.items ?? [];
-  const sellerIds = [...new Set(items.map((i) => i.product?.seller?.id).filter(Boolean))] as number[];
+  const itemSellerIds = items.map((i) => i.product?.seller?.id).filter(Boolean) as number[];
+  const shipSellerIds = (order.shipments ?? []).map((s) => s.seller?.id).filter(Boolean) as number[];
+  const sellerIds = [...new Set([...itemSellerIds, ...shipSellerIds])];
   const canCancel = order.status === 'pending' || order.status === 'confirmed';
   const canReceive = order.status === 'shipping';
   const canReview = order.status === 'delivered';
@@ -166,6 +168,10 @@ export default function OrderDetailScreen() {
 
   // Xác nhận cho TẤT CẢ người bán trong đơn cùng lúc, chờ hết rồi báo MỘT lần.
   const doReceive = async () => {
+    if (sellerIds.length === 0) {
+      Alert.alert('Chưa xác nhận được', 'Không tìm thấy thông tin người bán trong đơn này. Tải lại trang rồi thử lại nhé.');
+      return;
+    }
     setReceiving(true);
     const results = await Promise.allSettled(
       sellerIds.map((sid) => confirm.mutateAsync({ orderId: order.id, sellerId: sid })),
@@ -321,12 +327,12 @@ export default function OrderDetailScreen() {
           </View>
           <View style={styles.sumRow}>
             <Text variant="bodyMuted">Phí vận chuyển</Text>
-            <Text style={styles.sumV}>{order.shipping_fee === 0 ? 'Miễn phí' : formatVnd(order.shipping_fee, order.currency)}</Text>
+            <Text style={styles.sumV}>{Number(order.shipping_fee ?? 0) === 0 ? 'Miễn phí' : formatVnd(Number(order.shipping_fee), order.currency)}</Text>
           </View>
-          {order.discount_amount > 0 ? (
+          {Number(order.discount_amount ?? 0) > 0 ? (
             <View style={styles.sumRow}>
               <Text variant="bodyMuted">Giảm giá</Text>
-              <Text style={styles.sumV}>-{formatVnd(order.discount_amount, order.currency)}</Text>
+              <Text style={styles.sumV}>-{formatVnd(Number(order.discount_amount), order.currency)}</Text>
             </View>
           ) : null}
           <View style={[styles.sumRow, styles.sumTotal]}>

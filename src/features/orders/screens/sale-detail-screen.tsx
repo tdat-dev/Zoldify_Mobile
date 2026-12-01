@@ -14,6 +14,7 @@ import {
   useCancelSale,
   useConfirmSale,
   useOrder,
+  usePrepareSale,
   useRetryShipments,
   useSimulatePickup,
   type OrderShipment,
@@ -24,14 +25,18 @@ import { formatVnd } from '@/lib/format';
 import type { Order } from '@/api';
 
 /** Một câu nói người bán cần làm gì tiếp, theo trạng thái đơn + vận đơn. */
-function nextStep(status: Order['status'], shipment?: OrderShipment): string {
+function nextStep(status: Order['status'], shipment?: OrderShipment, unpaidPrepaid?: boolean): string {
   if (status === 'pending') {
+    if (unpaidPrepaid) {
+      return 'Người mua chưa hoàn tất thanh toán. Chờ hệ thống xác nhận tiền vào ký quỹ trước khi chuẩn bị hàng.';
+    }
     return 'Người mua đang chờ bạn xác nhận. Xác nhận xong, hệ thống tạo vận đơn GHN để shipper tới lấy hàng.';
   }
   if (status === 'confirmed' || status === 'processing') {
     if (shipment?.status === 'failed') return 'GHN chưa nhận vận đơn này. Xem lý do bên dưới rồi tạo lại.';
     if (shipment?.tracking_code) return 'Đóng gói và chờ GHN tới lấy hàng.';
-    return 'Đơn đã xác nhận nhưng chưa có vận đơn GHN.';
+    if (status === 'confirmed') return 'Đơn đã xác nhận. Bấm "Đang chuẩn bị" để hệ thống tạo vận đơn GHN.';
+    return 'Đơn đang chuẩn bị nhưng chưa có vận đơn GHN. Bấm "Tạo lại vận đơn" bên dưới.';
   }
   if (status === 'shipping') return 'GHN đang giao. Tiền hàng về ví khi người mua xác nhận đã nhận.';
   if (status === 'delivered') return 'Người mua đã nhận hàng.';
@@ -50,6 +55,7 @@ export default function SaleDetailScreen() {
   const me = useAuthStore((s) => s.user?.id);
   const { data: order, isPending, isError, refetch } = useOrder(orderId);
   const confirm = useConfirmSale();
+  const prepare = usePrepareSale();
   const cancel = useCancelSale();
   const retry = useRetryShipments();
   const pickup = useSimulatePickup();
@@ -99,18 +105,22 @@ export default function SaleDetailScreen() {
   // nhận ra đơn chung bằng tiền hàng cả đơn, như web.
   const shared = items.length < allItems.length || isMultiSeller(order);
   const meta = STATUS_META[order.status];
-  const busy = confirm.isPending || cancel.isPending || retry.isPending || pickup.isPending;
+  const busy = confirm.isPending || prepare.isPending || cancel.isPending || retry.isPending || pickup.isPending;
 
-  const canConfirm = order.status === 'pending';
+  const unpaidPrepaid = order.payment_method !== 'cod' && !order.is_paid;
+  const canConfirm = order.status === 'pending' && !unpaidPrepaid;
   // Đơn chung thì backend từ chối (huỷ ảnh hưởng phần của người bán khác):
   // ẩn nút thay vì để người bán bấm rồi mới báo lỗi.
   const canCancel = !shared && (order.status === 'pending' || order.status === 'confirmed');
-  // Tạo lại vận đơn / giả lập lấy hàng chỉ có nghĩa khi đơn còn chờ gửi; đơn
-  // đã huỷ vẫn giữ dòng vận đơn lỗi để biết vì sao, nhưng không còn nút.
+  // Tạo vận đơn / tạo lại vận đơn / giả lập lấy hàng chỉ có nghĩa khi đơn còn chờ gửi;
+  // đơn trả trước vào thẳng 'confirmed' chưa có vận đơn nên cần bước "Đang chuẩn bị" (processing).
   const awaitingShipment = order.status === 'confirmed' || order.status === 'processing';
   const shipFailed = shipment?.status === 'failed';
-  const canRetry = awaitingShipment && shipFailed;
+  const canPrepare = order.status === 'confirmed' && !shipment;
+  const canRetry = awaitingShipment && (shipFailed || (order.status === 'processing' && !shipment));
   const canPickup = awaitingShipment && shipment?.status === 'created';
+  const shippingFee = Number(order.shipping_fee ?? 0);
+  const displayTotal = shared ? myAmount : Number(order.final_amount ?? myAmount + shippingFee);
 
   // Huỷ không hoàn tác được: hỏi lại trước (cùng lý do với lỗi M-04 bên người mua).
   const askCancel = () =>
@@ -130,7 +140,7 @@ export default function SaleDetailScreen() {
               <Text style={[styles.badgeText, { color: meta.fg }]}>{meta.label}</Text>
             </View>
           </View>
-          <Text variant="body">{nextStep(order.status, shipment)}</Text>
+          <Text variant="body">{nextStep(order.status, shipment, unpaidPrepaid)}</Text>
 
           {shipment ? (
             <View style={styles.shipRow}>
@@ -187,11 +197,29 @@ export default function SaleDetailScreen() {
               );
             })}
           </View>
+          {!shared ? (
+            <>
+              <View style={[styles.sumRow, styles.sumSub]}>
+                <Text variant="bodyMuted">Tiền hàng</Text>
+                <Text style={styles.sumVal}>{formatVnd(myAmount, order.currency)}</Text>
+              </View>
+              <View style={styles.sumRow}>
+                <Text variant="bodyMuted">Phí vận chuyển</Text>
+                <Text style={styles.sumVal}>
+                  {shippingFee === 0 ? 'Miễn phí' : formatVnd(shippingFee, order.currency)}
+                </Text>
+              </View>
+            </>
+          ) : null}
           <View style={[styles.sumRow, styles.sumTotal]}>
             <Text variant="subheading">
-              {order.payment_method === 'cod' ? 'GHN thu hộ khi giao' : 'Người mua đã trả qua app'}
+              {order.payment_method === 'cod'
+                ? 'GHN thu hộ khi giao'
+                : order.is_paid
+                  ? 'Người mua đã trả qua app'
+                  : 'Chưa thanh toán'}
             </Text>
-            <Text style={styles.total}>{formatVnd(myAmount, order.currency)}</Text>
+            <Text style={styles.total}>{formatVnd(displayTotal, order.currency)}</Text>
           </View>
           {shared ? (
             <Text variant="caption" style={styles.sharedNote}>
@@ -203,13 +231,21 @@ export default function SaleDetailScreen() {
           ) : null}
         </View>
 
-        {canConfirm || canCancel || canRetry || canPickup ? (
+        {canConfirm || canPrepare || canCancel || canRetry || canPickup ? (
           <View style={styles.actions}>
             {canConfirm ? (
               <Button
                 title="Xác nhận đơn"
                 onPress={() => confirm.mutate(order.id)}
                 loading={confirm.isPending}
+                disabled={busy}
+              />
+            ) : null}
+            {canPrepare ? (
+              <Button
+                title="Đang chuẩn bị"
+                onPress={() => prepare.mutate(order.id)}
+                loading={prepare.isPending}
                 disabled={busy}
               />
             ) : null}
@@ -287,7 +323,9 @@ const styles = StyleSheet.create({
   itemBody: { flex: 1, gap: 2 },
   itemTotal: { fontFamily: Font.bold, fontSize: 14, color: Palette.price, fontVariant: ['tabular-nums'] },
   sumRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
-  sumTotal: { borderTopWidth: 1, borderTopColor: Palette.line, marginTop: 12, paddingTop: 10 },
+  sumSub: { borderTopWidth: 1, borderTopColor: Palette.line, marginTop: 12, paddingTop: 10 },
+  sumVal: { fontFamily: Font.semibold, fontSize: 14, color: Palette.ink, fontVariant: ['tabular-nums'] },
+  sumTotal: { borderTopWidth: 1, borderTopColor: Palette.line, marginTop: 8, paddingTop: 10 },
   total: { fontFamily: Font.extrabold, fontSize: 18, color: Palette.price, fontVariant: ['tabular-nums'] },
   sharedNote: { marginTop: 8 },
   actions: { gap: 10 },

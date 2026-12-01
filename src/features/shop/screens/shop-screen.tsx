@@ -40,7 +40,7 @@ export default function ShopScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-  } = useInfiniteProducts(20, { seller_id: sellerId });
+  } = useInfiniteProducts(20, { seller_id: sellerId, includeSold: isMe });
 
   const items = useMemo(() => data?.pages.flatMap((p) => p.result) ?? [], [data]);
   const total = data?.pages[0]?.meta.total ?? 0;

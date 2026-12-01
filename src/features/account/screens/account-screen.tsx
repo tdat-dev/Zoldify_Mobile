@@ -105,7 +105,7 @@ export default function AccountScreen() {
 
           {/* Hàng đang bán của tôi — tự ẩn nếu chưa đăng món nào. */}
           <View style={styles.railWrap}>
-            <RelatedRail title="Hàng đang bán" filters={{ seller_id: user.id }} excludeId={0} />
+            <RelatedRail title="Hàng đang bán" filters={{ seller_id: user.id, includeSold: true }} excludeId={0} />
           </View>
 
           <View style={styles.menu}>

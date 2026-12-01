@@ -140,7 +140,8 @@ export default function CheckoutScreen() {
    * thanh toán" rồi mới mở trang trả tiền. Bật cờ này để giữ vòng chờ.
    */
   const [payosOpening, setPayosOpening] = useState(false);
-  const busy = submitting || payosOpening;
+  const [walletPaying, setWalletPaying] = useState(false);
+  const busy = submitting || payosOpening || walletPaying;
 
   const subtotal = useMemo(
     () => items.reduce((acc, i) => acc + Number(i.product?.price ?? 0) * (i.quantity ?? 1), 0),
@@ -176,8 +177,10 @@ export default function CheckoutScreen() {
 
   const addressReady = !!address.receiver_name && !!address.receiver_phone && !!address.shipping_address;
   const ghnReady = !!address.ghn_district_id && !!address.ghn_ward_code;
+  const quoteItemsKey = items.map((i) => `${i.id}:${i.quantity ?? 1}`).join(',');
+  const quoting = ghnReady && items.length > 0 && (quote.isPending || quote.isIdle);
 
-  // Báo phí ship khi đã chọn xong quận + phường (mã GHN) và có món.
+  // Báo phí ship khi đã chọn xong quận + phường (mã GHN) và danh sách/số lượng món đổi.
   useEffect(() => {
     if (!ghnReady || items.length === 0) return;
     quote.mutate({
@@ -186,7 +189,7 @@ export default function CheckoutScreen() {
       cart_item_ids: items.map((i) => i.id),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [address.ghn_district_id, address.ghn_ward_code, items.length]);
+  }, [address.ghn_district_id, address.ghn_ward_code, quoteItemsKey]);
 
   /** GHN lỗi tạm thời (timeout, 5xx) thì không cần đổi địa chỉ — hỏi lại là được. */
   const retryQuote = () => {
@@ -210,6 +213,7 @@ export default function CheckoutScreen() {
       setErrMsg('Địa chỉ này chưa có quận/phường theo GHN nên chưa tính được phí ship. Sửa địa chỉ rồi đặt lại nhé.');
       return;
     }
+    if (quoting) return;
     if (walletShort) {
       setErrMsg('Ví không đủ tiền cho đơn này. Nạp thêm hoặc chọn trả khi nhận hàng nhé.');
       return;
@@ -226,8 +230,9 @@ export default function CheckoutScreen() {
       payment_method: payment,
       cart_item_ids: items.map((i) => i.id),
     };
-    // Từ đây giỏ có thể bị làm rỗng (đơn đã tạo) trước khi trang PayOS kịp mở.
+    // Từ đây giỏ có thể bị làm rỗng (đơn đã tạo) trước khi trừ ví hoặc trang PayOS kịp mở.
     if (payment === 'payos') setPayosOpening(true);
+    if (payment === 'wallet') setWalletPaying(true);
     create.mutate({ dto, idempotencyKey: idempotencyKey.current ?? undefined }, {
       onSuccess: (created) => {
         if (payment === 'wallet') void payWithWallet(created);
@@ -236,6 +241,7 @@ export default function CheckoutScreen() {
       },
       onError: (e) => {
         setPayosOpening(false);
+        setWalletPaying(false);
         const msg = (e as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
         setErrMsg(Array.isArray(msg) ? String(msg[0]) : typeof msg === 'string' ? msg : 'Đặt hàng chưa được. Thử lại nhé.');
       },
@@ -483,7 +489,7 @@ export default function CheckoutScreen() {
           <View style={styles.sumRow}>
             <Text variant="bodyMuted">Phí vận chuyển</Text>
             <Text style={styles.sumValue}>
-              {!ghnReady ? 'Chọn địa chỉ' : quote.isPending ? 'Đang tính…' : feeError ? 'Chưa tính được' : shippingFee === 0 ? 'Miễn phí' : formatVnd(shippingFee, currency)}
+              {!ghnReady ? 'Chọn địa chỉ' : quoting ? 'Đang tính…' : feeError ? 'Chưa tính được' : shippingFee === 0 ? 'Miễn phí' : formatVnd(shippingFee, currency)}
             </Text>
           </View>
 
@@ -625,10 +631,10 @@ export default function CheckoutScreen() {
           <Text style={styles.total}>{formatVnd(grandTotal, currency)}</Text>
         </View>
         <Button
-          title={pay.isPending ? 'Đang trừ ví…' : create.isPending ? 'Đang đặt…' : 'Đặt hàng'}
+          title={pay.isPending || walletPaying ? 'Đang trừ ví…' : create.isPending ? 'Đang đặt…' : 'Đặt hàng'}
           onPress={onSubmit}
-          loading={submitting}
-          disabled={!addressReady || !ghnReady || submitting || !!feeError || walletShort}
+          loading={busy}
+          disabled={!addressReady || !ghnReady || busy || quoting || !!feeError || walletShort}
         />
       </View>
     </View>

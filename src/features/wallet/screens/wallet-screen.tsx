@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, AppState, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -84,11 +84,26 @@ export default function WalletScreen() {
   const available = balance.data?.balance ?? 0;
   const held = Number(balance.data?.pending_withdrawal ?? 0);
 
-  const refreshAll = () => {
-    qc.invalidateQueries({ queryKey: walletKeys.balance });
+  const refreshAll = useCallback(() => {
+    qc.invalidateQueries({ queryKey: walletKeys.all });
     qc.invalidateQueries({ queryKey: walletListKeys.transactions });
     qc.invalidateQueries({ queryKey: walletListKeys.withdrawals });
-  };
+  }, [qc]);
+
+  // Làm mới số dư và lịch sử mỗi lần quay lại màn Ví hoặc mở lại app từ nền
+  // (ví dụ ngay sau khi người mua xác nhận đã nhận hàng ở thiết bị khác).
+  useFocusEffect(
+    useCallback(() => {
+      refreshAll();
+    }, [refreshAll]),
+  );
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshAll();
+    });
+    return () => sub.remove();
+  }, [refreshAll]);
 
   const onTopup = async () => {
     const amount = Number(digits(topupAmount));
