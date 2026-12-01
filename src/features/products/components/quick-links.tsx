@@ -6,10 +6,8 @@ import { Text } from '@/components/ui/text';
 import { Palette, Radius } from '@/components/ui/theme';
 
 /**
- * Hàng lối tắt — mỗi hành động một ILLUSTRATION phẳng (sinh bằng wakermcp, đồng
- * bộ style: hình khối đậm, viền tối, bóng nhẹ, nền trắng). Giống quick-action
- * của Amazon (dùng minh hoạ, không phải icon vector trơn) nhưng tiết chế theo
- * doctrine phẳng. Ảnh bundle sẵn ở assets (160px, ~20KB/ảnh).
+ * Hàng lối tắt — dùng bộ 6 icon 3D đồng bộ với `Zoldify_Frontend/public/media/quick-links/*.webp`
+ * và cùng họ thị giác với ảnh danh mục 3D từ Admin (ảnh bundle sẵn trong assets/images/ql-*.png).
  */
 const LINKS = [
   { label: 'Đăng bán', img: require('../../../../assets/images/ql-sell.png'), href: '/sell' },
